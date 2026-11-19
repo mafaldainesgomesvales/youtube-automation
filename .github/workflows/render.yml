@@ -1,4 +1,3 @@
-
 name: Create YouTube Video
 
 on:
@@ -23,12 +22,17 @@ jobs:
         run: |
           set -e
 
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "ERROR: GEMINI_API_KEY is missing"
+            exit 1
+          fi
+
           for attempt in 1 2 3; do
             echo "Gemini attempt $attempt..."
 
             if curl --fail-with-body -sS \
               -X POST \
-              "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent" \
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent" \
               -H "Content-Type: application/json" \
               -H "x-goog-api-key: $GEMINI_API_KEY" \
               -d '{
@@ -37,7 +41,7 @@ jobs:
                     "text": "Write a short, exciting 30-second motivational YouTube Shorts script. Make it inspiring, emotional and original. Return only the spoken script."
                   }]
                 }]
-              }' > result.json; then
+              }' -o result.json; then
               break
             fi
 
@@ -49,7 +53,10 @@ jobs:
             sleep 20
           done
 
-          jq -r '.candidates[0].content.parts[].text' result.json > script.txt
+          echo "Gemini response:"
+          cat result.json
+
+          jq -er '.candidates[0].content.parts[0].text' result.json > script.txt
 
           echo "GENERATED SCRIPT:"
           cat script.txt
@@ -81,13 +88,18 @@ jobs:
         run: |
           set -e
 
+          if [ -z "$PIXABAY_API_KEY" ]; then
+            echo "ERROR: PIXABAY_API_KEY is missing"
+            exit 1
+          fi
+
           curl --fail-with-body -sS \
             "https://pixabay.com/api/videos/?key=$PIXABAY_API_KEY&q=nature%20sunrise&per_page=5" \
             -o pixabay.json
 
-          VIDEO_URL=$(jq -r '.hits[0].videos.medium.url' pixabay.json)
+          VIDEO_URL=$(jq -r '.hits[0].videos.medium.url // empty' pixabay.json)
 
-          if [ "$VIDEO_URL" = "null" ] || [ -z "$VIDEO_URL" ]; then
+          if [ -z "$VIDEO_URL" ] || [ "$VIDEO_URL" = "null" ]; then
             echo "No Pixabay video found"
             exit 1
           fi
@@ -130,11 +142,18 @@ jobs:
         with:
           name: finished-youtube-short
           path: motivational-short.mp4
+
       - name: Send video to Make
         env:
           MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
         run: |
           set -e
+
+          if [ -z "$MAKE_WEBHOOK_URL" ]; then
+            echo "ERROR: MAKE_WEBHOOK_URL is missing"
+            exit 1
+          fi
+
           curl --fail-with-body -sS \
             -X POST \
             -F "file=@motivational-short.mp4;type=video/mp4" \
