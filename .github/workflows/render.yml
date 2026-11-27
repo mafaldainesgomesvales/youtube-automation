@@ -17,6 +17,8 @@ jobs:
           pip install edge-tts
 
       - name: Ask Gemini to write a Short
+      
+      - name: Ask Gemini to write a Short
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -27,10 +29,15 @@ jobs:
             exit 1
           fi
 
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
             echo "Gemini attempt $attempt..."
 
-            if curl --fail-with-body -sS \
+            HTTP_CODE=$(curl -sS \
+              --retry 3 \
+              --retry-delay 10 \
+              --retry-max-time 120 \
+              -o result.json \
+              -w "%{http_code}" \
               -X POST \
               "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent" \
               -H "Content-Type: application/json" \
@@ -41,20 +48,23 @@ jobs:
                     "text": "Write a short, exciting 30-second motivational YouTube Shorts script. Make it inspiring, emotional and original. Return only the spoken script."
                   }]
                 }]
-              }' -o result.json; then
+              }') || HTTP_CODE="000"
+
+            if [ "$HTTP_CODE" = "200" ]; then
+              echo "Gemini successful!"
               break
             fi
 
-            if [ "$attempt" -eq 3 ]; then
-              echo "Gemini failed after 3 attempts."
+            echo "Gemini returned HTTP $HTTP_CODE"
+            cat result.json || true
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "Gemini failed after 5 attempts."
               exit 1
             fi
 
-            sleep 20
+            sleep $((attempt * 15))
           done
-
-          echo "Gemini response:"
-          cat result.json
 
           jq -er '.candidates[0].content.parts[0].text' result.json > script.txt
 
