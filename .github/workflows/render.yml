@@ -14,10 +14,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl jq ffmpeg
-          pip install edge-tts
-
-      - name: Ask Gemini to write a Short
-      
+          pip install edge-tts  
       - name: Ask Gemini to write a Short
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
